@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14110f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Accompanist</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="guide" class="guide" aria-hidden="true"></div>
+<div id="pulse" class="pulse" aria-hidden="true"></div>
+<div id="count" class="count" aria-hidden="true" hidden></div>
+<header>
+  <h1>Accompanist</h1>
+  <p class="sub">Piano &amp; strings backing for your playing <small>· v9</small></p>
+</header>
+
+<main>
+  <section class="card row3">
+    <label>Key
+      <select id="key"></select>
+    </label>
+    <label>Time
+      <select id="beats">
+        <option value="4">4/4</option>
+        <option value="3">3/4</option>
+        <option value="6">6/8</option>
+      </select>
+    </label>
+    <label>Style
+      <select id="style">
+        <option value="ballad">Ballad</option>
+        <option value="block">Block</option>
+        <option value="pop">Pop 3-3-2</option>
+        <option value="oompah">Oom-pah</option>
+        <option value="alberti">Alberti</option>
+        <option value="sustain">Sustained</option>
+      </select>
+    </label>
+  </section>
+
+  <section class="card">
+    <div class="tempo">
+      <button id="tempoDown" class="round" aria-label="Slower">−</button>
+      <div class="tempoMid">
+        <div><span id="tempoVal">90</span> <small>BPM</small></div>
+        <input id="tempo" type="range" min="40" max="200" value="90" aria-label="Tempo">
+      </div>
+      <button id="tempoUp" class="round" aria-label="Faster">+</button>
+    </div>
+    <button id="guideBtn" class="chip wide">◐ Click track only (I play)</button>
+  </section>
+
+  <section class="card">
+    <div class="cardHead"><h2>Follow my playing</h2><span id="heard" class="heard"></span></div>
+    <button id="follow" class="chip wide first">🎤 Listen and add strings</button>
+    <div class="toggles">
+      <label class="check"><input id="inKey" type="checkbox" checked> In-key chords</label>
+      <label class="check"><input id="echo" type="checkbox" checked> Echo cancel</label>
+    </div>
+    <p class="hint">Listens to your piano through the microphone and holds strings and pad on the chord it hears. Set the Key above first and keep the phone close to the piano.</p>
+  </section>
+
+  <section class="card">
+    <div class="cardHead">
+      <h2 id="songTitle">Progression</h2>
+      <button id="editText" class="ghost">Edit as text</button>
+    </div>
+    <select id="preset" aria-label="Load song"></select>
+    <div id="bars" class="bars"></div>
+    <p class="hint">Tap a bar to change it or to play from there. The section buttons above Play jump to that part of the song: while playing, the switch happens at the next bar line.</p>
+  </section>
+
+  <section class="card">
+    <h2>Mix</h2>
+    <div class="mix">
+      <span>Piano</span>
+      <input id="pianoVol" type="range" min="0" max="100" value="80" aria-label="Piano volume">
+    </div>
+    <div class="mix">
+      <label class="check"><input id="stringsOn" type="checkbox" checked> Strings</label>
+      <input id="stringsVol" type="range" min="0" max="100" value="55" aria-label="Strings volume">
+    </div>
+    <div class="mix">
+      <label class="check"><input id="padOn" type="checkbox" checked> Warm pad</label>
+      <input id="padVol" type="range" min="0" max="100" value="45" aria-label="Warm pad volume">
+    </div>
+    <div class="mix">
+      <label class="check"><input id="drumsOn" type="checkbox" checked> Drums</label>
+      <input id="drumsVol" type="range" min="0" max="100" value="50" aria-label="Drum click track volume">
+    </div>
+    <div class="toggles">
+      <label class="check"><input id="stringsHigh" type="checkbox"> High strings</label>
+      <label class="check"><input id="click" type="checkbox" checked> Tempo lights</label>
+      <label class="check"><input id="countIn" type="checkbox" checked> Count-in</label>
+      <label class="check"><input id="loop" type="checkbox" checked> Loop</label>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="sections" class="sections" hidden></div>
+  <button id="play" class="play">▶ Play</button>
+</footer>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheetBody">
+    <div class="cardHead"><h2 id="sheetTitle">Bar 1</h2><button id="sheetDone" class="ghost">Done</button></div>
+    <button id="playFrom" class="chip wide first">▶ Play from this bar</button>
+    <h3>Chords in this bar (space between chords, "." holds)</h3>
+    <input id="barText" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <h3>In key</h3>
+    <div id="diatonic" class="grid6"></div>
+    <h3>Root</h3>
+    <div id="roots" class="grid6"></div>
+    <h3>Type</h3>
+    <div id="quals" class="grid6"></div>
+    <h3>Section starts here (optional)</h3>
+    <input id="secName" type="text" placeholder="e.g. Chorus" maxlength="24" autocomplete="off">
+    <div class="two">
+      <button id="insBar" class="chip">Duplicate bar</button>
+      <button id="delBar" class="danger">Remove bar</button>
+    </div>
+  </div>
+</div>
+
+<div id="textSheet" class="sheet" hidden>
+  <div class="sheetBody">
+    <div class="cardHead"><h2>Edit song</h2><button id="txtCancel" class="ghost">Cancel</button></div>
+    <input id="txtTitle" type="text" placeholder="Song title" maxlength="60" autocomplete="off">
+    <textarea id="txtBody" rows="12" autocapitalize="off" spellcheck="false"></textarea>
+    <p class="hint">[Section] starts a section · | separates bars · "C F" shares a bar · "." holds · "x2" at the end repeats the line · N.C. rests</p>
+    <p id="txtErr" class="err"></p>
+    <div class="two">
+      <button id="txtApply" class="chip">Apply</button>
+      <button id="txtSave" class="chip sel">Apply &amp; save</button>
+    </div>
+    <button id="txtDelete" class="danger">Delete from My songs</button>
+  </div>
+</div>
+
+<script src="songs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

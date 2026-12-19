@@ -9,6 +9,7 @@ A phone-friendly web app that plays a piano accompaniment, with a strings layer,
 - Song presets with named sections (verse, chorus, bridge); start playback from any bar
 - Strings pad follows the chords; separate piano/strings volume, optional high strings
 - Silent visual tempo guide: big numbered beat lights, screen-edge flash and a full-screen count-in; loop
+- Auto sync: measures the speaker delay with the microphone so the lights match what you hear
 - Drum click track (kick, snare, hi-hat) with its own volume; click-only mode runs the chart, lights and drums while you play the song yourself
 - Warm pad layer alongside the strings, each with its own volume
 - Follow mode: listens to your piano through the microphone and holds strings on the chord it hears

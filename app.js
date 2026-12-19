@@ -473,6 +473,76 @@ function heardTime() {
     : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
   return Math.min(t, ctx.currentTime) - state.lightDelay / 1000;
 }
+// Auto sync: play test clicks, hear them on the microphone, and set Light delay from the measured gap.
+// Every click has its own pitch and is only accepted if that pitch is what arrives, so an echo, a late click
+// or another sound in the room cannot be mistaken for it.
+const SYNC_FREQS = [1300, 1900, 2500, 3100, 3700], SYNC_GAP = .8, SYNC_BUF = 256;
+async function autoSync(loopDelay) {
+  if (playing) stop(); stopFollow();
+  initAudio(); await ctx.resume();
+  const say = t => { $('syncMsg').textContent = t; };
+  let stream = null, src;
+  const bus = ctx.createGain(); bus.connect(master);
+  try {
+    if (loopDelay != null) { src = ctx.createDelay(1); src.delayTime.value = loopDelay; bus.connect(src); }   // test hook
+    else {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      src = ctx.createMediaStreamSource(stream);
+    }
+  } catch { say('Microphone not available'); return null; }
+  say('Listening… keep the room quiet');
+  $('syncBtn').disabled = true;
+  const proc = ctx.createScriptProcessor(SYNC_BUF, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
+  const blocks = [];
+  proc.onaudioprocess = e => blocks.push([e.playbackTime, new Float32Array(e.inputBuffer.getChannelData(0))]);
+  src.connect(proc).connect(mute).connect(ctx.destination);
+  const t0 = ctx.currentTime + .7;
+  const times = SYNC_FREQS.map((f, k) => {
+    const t = t0 + k * SYNC_GAP, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.8, t + .002);
+    g.gain.setValueAtTime(.8, t + .014); g.gain.linearRampToValueAtTime(0, t + .022);
+    o.connect(g).connect(bus); o.start(t); o.stop(t + .03);
+    return t;
+  });
+  await new Promise(r => setTimeout(r, (.7 + SYNC_FREQS.length * SYNC_GAP + .2) * 1000));
+  proc.onaudioprocess = null; proc.disconnect(); src.disconnect(); bus.disconnect();
+  if (stream) stream.getTracks().forEach(tr => tr.stop());
+  $('syncBtn').disabled = false;
+
+  // One continuous recording; a processor block is stamped one block late.
+  const sr = ctx.sampleRate, begin = blocks.length ? blocks[0][0] - SYNC_BUF / sr : 0;
+  const all = new Float32Array(blocks.length * SYNC_BUF);
+  blocks.forEach(([, d], i) => all.set(d, i * SYNC_BUF));
+  const LEN = 128, HOP = 32;
+  const level = (off, f) => {                       // strength of pitch f in a 128-sample slice (Goertzel)
+    const c = 2 * Math.cos(2 * Math.PI * f / sr); let s1 = 0, s2 = 0;
+    for (let i = 0; i < LEN; i++) { const s0 = all[off + i] + c * s1 - s2; s2 = s1; s1 = s0; }
+    return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2)) / LEN;
+  };
+  const quietEnd = Math.floor((t0 - .05 - begin) * sr), delays = [];
+  SYNC_FREQS.forEach((f, k) => {
+    let noise = 1e-5;                               // this pitch's level in the room before any click
+    for (let o = 0; o + LEN < quietEnd; o += LEN) noise = Math.max(noise, level(o, f));
+    const i0 = Math.max(0, Math.round((times[k] - begin) * sr)), i1 = Math.min(all.length - LEN, i0 + Math.floor((SYNC_GAP - .1) * sr));
+    let peak = 0, at = -1;
+    for (let o = i0; o < i1; o += HOP) { const v = level(o, f); if (v > peak) { peak = v; at = o; } }
+    if (at < 0 || peak < noise * 4) return;
+    if (SYNC_FREQS.some(g => g !== f && level(at, g) > peak * .5)) return;   // not a clean tone of this pitch
+    for (let o = i0; o < i1; o += HOP) if (level(o, f) >= peak * .5) { delays.push((o + LEN / 2 - i0) / sr); break; }
+  });
+  delays.sort((a, b) => a - b);
+  if (delays.length < 3 || delays[delays.length - 1] - delays[0] > .06) {
+    say('Could not hear the clicks clearly. Turn the volume up, keep it quiet, and try again.'); return null;
+  }
+  const heard = delays[delays.length >> 1];
+  // The measurement includes the microphone's own delay (roughly 30 ms on a phone); the rest is the speaker's.
+  const out = Math.max(0, heard - (loopDelay != null ? 0 : .03));
+  const known = ctx.currentTime - (heardTime() + state.lightDelay / 1000);
+  state.lightDelay = Math.max(0, Math.min(600, Math.round((out - known) * 100) * 10));
+  $('lightDelay').value = state.lightDelay; showDelay(); save();
+  say(`Heard ${delays.length} of ${SYNC_FREQS.length} clicks. Sound arrives ${Math.round(out * 1000)} ms late; Light delay set to ${state.lightDelay} ms.`);
+  return { heard, delays, lightDelay: state.lightDelay };
+}
 function paint() {
   if (!playing) return;
   const now = heardTime();
@@ -713,6 +783,7 @@ bind('drumsVol', 'drumsVol', applyMix);
 bind('click', 'click', renderBeats);
 const showDelay = () => { $('delayVal').textContent = state.lightDelay + ' ms'; };
 bind('lightDelay', 'lightDelay', showDelay); showDelay();
+$('syncBtn').onclick = () => autoSync();
 bind('countIn', 'countIn');
 bind('loop', 'loop');
 bind('inKey', 'inKey');

@@ -18,7 +18,7 @@
 <div id="count" class="count" aria-hidden="true" hidden></div>
 <header>
   <h1>Accompanist</h1>
-  <p class="sub">Piano &amp; strings backing for your playing <small>· v10</small></p>
+  <p class="sub">Piano &amp; strings backing for your playing <small>· v11</small></p>
 </header>
 
 <main>
@@ -99,7 +99,8 @@
       <span>Light delay <small id="delayVal">0 ms</small></span>
       <input id="lightDelay" type="range" min="0" max="600" step="10" value="0" aria-label="Delay the tempo lights to match the sound">
     </div>
-    <p class="hint">If the lights flash before you hear the beat (common on Bluetooth speakers), raise Light delay until they line up.</p>
+    <button id="syncBtn" class="chip wide">🎤 Auto sync lights to sound</button>
+    <p id="syncMsg" class="hint">Plays five test clicks, each a different pitch, and listens for them, then sets Light delay for you. Do it with the speaker you will use, at normal volume, in a quiet room.</p>
     <div class="toggles">
       <label class="check"><input id="stringsHigh" type="checkbox"> High strings</label>
       <label class="check"><input id="click" type="checkbox" checked> Tempo lights</label>

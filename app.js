@@ -259,19 +259,28 @@ function drum(name, t, vel) {
   src.buffer = DRUMS[name]; g.gain.value = vel;
   src.connect(g).connect(session.drums); src.start(t);
 }
-function drumHits(M, step) {
-  const hits = [];
-  if (M.n === 8) {                                   // 4/4: kick on 1 and 3, snare on 2 and 4, hi-hat in eighths
-    if (step === 0 || step === 4) hits.push(['kick', step ? .85 : 1]);
-    if (step === 2 || step === 6) hits.push(['snare', .7]);
-    hits.push(['hihat', step % 2 ? .22 : .4]);
+function drumHits(M, step, v = 0) {
+  // v = bar number within the section. Kick stays on 1 and the snare on the back beat; bars 2 and 4 of every
+  // four add a little: a soft kick pickup, then a light snare lead-in to the next phrase.
+  const hits = [], ph = v % 4, soft = () => .9 + Math.random() * .2;
+  if (M.n === 8) {                                   // 4/4: kick on 1, snare on 3, hi-hat in eighths
+    if (step === 0) hits.push(['kick', 1]);
+    if (step === 4) hits.push(['snare', .7]);
+    if (ph === 1 && step === 7) hits.push(['kick', .5]);
+    if (ph === 3 && step === 6) hits.push(['snare', .3]);
+    if (ph === 3 && step === 7) hits.push(['snare', .45]);
+    if (!(ph === 3 && step === 7)) hits.push(['hihat', (step % 2 ? (ph === 2 ? .3 : .22) : .4) * soft()]);
   } else if (M.div === 3) {                          // 6/8: kick on 1, snare on 4, hi-hat in eighths
     if (step === 0) hits.push(['kick', 1]);
     if (step === 3) hits.push(['snare', .7]);
-    hits.push(['hihat', step % 3 ? .22 : .4]);
+    if (ph === 1 && step === 5) hits.push(['kick', .5]);
+    if (ph === 3 && step === 5) hits.push(['snare', .4]);
+    else hits.push(['hihat', (step % 3 ? .22 : .4) * soft()]);
   } else {                                           // 3/4: kick on 1, hi-hat on 2 and 3
     if (step === 0) hits.push(['kick', 1]);
-    else if (step % 2 === 0) hits.push(['hihat', .45]);
+    else if (step === 4 && ph === 3) hits.push(['snare', .4]);
+    else if (step % 2 === 0) hits.push(['hihat', .45 * soft()]);
+    else if (step === 5 && ph === 1) hits.push(['hihat', .25]);
   }
   return hits;
 }
@@ -292,11 +301,19 @@ function strings(midi, t, dur, vel, inst = 'strings') {
   v.g.gain.setTargetAtTime(0, t + dur, .2);
   v.src.stop(t + dur + 1.2);
 }
-function padNotes(v) {
-  const pad = [v.bass + 12, ...v.rh];
-  if (state.stringsHigh) pad.push(v.rh[v.rh.length - 1] + 12, v.rh[0] + 12);
+// Voicings change through each four-bar phrase so held chords do not sound identical bar after bar:
+// strings open upward in bars 3-4, the warm pad alternates between a close and an open spacing.
+function padNotes(v, n = 0) {
+  const ph = n % 4, rh = ph < 2 ? v.rh : [...v.rh.slice(1), v.rh[0] + 12];
+  const pad = [v.bass + 12, ...rh];
+  if (ph === 3) pad.push(v.bass + 24);
+  if (state.stringsHigh) pad.push(rh[rh.length - 1] + 12, rh[0] + 12);
   return pad;
 }
+function warmNotes(v, n = 0) {
+  return (n >> 1) % 2 ? [v.bass + 12, v.rh[1] ?? v.rh[0], v.rh[0] + 12] : [v.bass + 12, ...v.rh];
+}
+const SWELL = [.8, .9, 1, .92];                        // gentle rise and fall across four bars
 
 // ---------- Follow mode: hear the piano through the mic, hold strings on the chord being played ----------
 let fol = null;
@@ -429,6 +446,7 @@ async function start(clickOnly = false) {
 
 function stop() {
   playing = false; only = false; clearInterval(timer);
+  if (taps) { taps = null; $('tapBtn').textContent = TAP_LABEL; $('tapBtn').classList.remove('sel'); }
   if (session) {
     const s = session, t = ctx.currentTime;
     for (const g of Object.values(s)) g.gain.setTargetAtTime(0, t, .04);
@@ -437,6 +455,7 @@ function stop() {
   uiQueue = []; jumpTo = null; highlight(-1); flash(-1); updatePlay();
 }
 
+let varBar = 0;
 function schedule() {
   if (!playing) return;
   if (endAt) { if (ctx.currentTime >= endAt) stop(); return; }
@@ -449,18 +468,20 @@ function schedule() {
         barIdx = 0;
       }
       cur = barEvents(state.bars[barIdx]);
+      varBar = 0; for (let i = barIdx; i > 0 && !state.bars[i].label; i--) varBar++;   // bar number within its section
       uiQueue.push({ bar: barIdx, t: nextTime });
     }
     if (!only) {
       for (const e of cur.ev) if (e.step === step)
         for (const m of e.notes) piano(m, nextTime, e.dur * sd * .98, e.vel);
       for (const p of cur.pads) if (p.step === step) {
-        if (state.stringsOn) padNotes(p.v).forEach((m, i) => strings(m, nextTime, p.len * sd, i ? .8 : 1));
-        if (state.padOn) [p.v.bass + 12, ...p.v.rh].forEach(m => strings(m, nextTime, p.len * sd, .8, 'pad'));
+        const sw = SWELL[varBar % 4];
+        if (state.stringsOn) padNotes(p.v, varBar).forEach((m, i) => strings(m, nextTime, p.len * sd, (i ? .8 : 1) * sw));
+        if (state.padOn) warmNotes(p.v, varBar).forEach(m => strings(m, nextTime, p.len * sd, .8 * (1.9 - sw), 'pad'));
       }
     }
-    if (M.pulses.includes(step)) uiQueue.push({ beat: M.pulses.indexOf(step), t: nextTime });
-    if (state.drumsOn) for (const [name, vel] of drumHits(M, step)) drum(name, nextTime, vel);
+    if (M.pulses.includes(step)) { uiQueue.push({ beat: M.pulses.indexOf(step), t: nextTime }); gridT = nextTime; gridDur = sd * M.n / M.pulses.length; }
+    if (state.drumsOn) for (const [name, vel] of drumHits(M, step, varBar)) drum(name, nextTime, vel);
     nextTime += sd;
     if (++step >= M.n) { step = 0; barIdx++; }
   }
@@ -475,6 +496,35 @@ function heardTime() {
     : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
   return Math.min(t, ctx.currentTime);                                           // otherwise the phone's own estimate
 }
+// Tap sync: the user taps along with the beat they hear. The gap between when each beat was sent and when
+// they tapped is how late the sound reaches them, which is exactly what the lights must wait for.
+let gridT = 0, gridDur = .5, taps = null;
+const TAPS = 8, TAP_LABEL = '👆 Tap sync: tap along with the beat';
+function tapSync(e) {
+  const msg = t => { $('syncMsg').textContent = t; $('syncMsg').classList.add('status'); };
+  if (!taps) {                                   // first press starts the drums and arms the button
+    taps = [];
+    state.drumsOn = true; $('drumsOn').checked = true; if (state.drumsVol < 30) { state.drumsVol = 50; $('drumsVol').value = 50; }
+    if (!playing) start(true); applyMix();
+    $('tapBtn').textContent = `Tap here on every beat (${TAPS} to go)`; $('tapBtn').classList.add('sel');
+    msg('Listen to the drums, then tap this button exactly on each beat you hear. Ignore the lights.');
+    return;
+  }
+  if (!playing || !gridT) return;
+  const late = e && e.timeStamp ? Math.max(0, performance.now() - e.timeStamp) / 1000 : 0;
+  taps.push(((ctx.currentTime - late - gridT) % gridDur + gridDur) % gridDur / gridDur);   // position within the beat, 0..1
+  if (taps.length < TAPS) { $('tapBtn').textContent = `Tap here on every beat (${TAPS - taps.length} to go)`; return; }
+  // Average round the circle (a tap just before a beat and one just after are close together).
+  let x = 0, y = 0; for (const t of taps) { x += Math.cos(2 * Math.PI * t); y += Math.sin(2 * Math.PI * t); }
+  const steady = Math.hypot(x, y) / taps.length, pos = (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1, dur = gridDur;
+  taps = null; $('tapBtn').textContent = TAP_LABEL; $('tapBtn').classList.remove('sel');
+  if (steady < .75) { msg('Those taps were too uneven to use. Press Tap sync and try again, tapping steadily on each beat.'); return; }
+  const delay = pos > .9 ? 0 : pos * dur;        // a hair before the beat means no delay at all
+  state.lightDelay = Math.max(0, Math.min(600, Math.round(delay * 100) * 10));
+  $('lightDelay').value = state.lightDelay; showDelay(); save();
+  msg(`Your taps were ${Math.round(delay * 1000)} ms behind the beat as sent, so Light delay is set to ${state.lightDelay} ms. The lights should now flash with the beat you hear.`);
+}
+
 // Auto sync: play test clicks, hear them on the microphone, and set Light delay from the measured gap.
 // Every click has its own pitch and is only accepted if that pitch is what arrives, so an echo, a late click
 // or another sound in the room cannot be mistaken for it.
@@ -555,7 +605,7 @@ async function runSync(loopDelay, say) {
   const out = Math.max(0, heard - (loopDelay != null ? 0 : .03));
   state.lightDelay = Math.max(10, Math.min(600, Math.round(out * 100) * 10));
   $('lightDelay').value = state.lightDelay; showDelay(); save();
-  say(`Heard ${delays.length} of ${SYNC_FREQS.length} clicks. Sound arrives about ${state.lightDelay} ms late, so Light delay is set to ${state.lightDelay} ms.`);
+  say(`Heard ${delays.length} of ${SYNC_FREQS.length} clicks. Measured ${state.lightDelay} ms and set Light delay to that. This includes the microphone's own delay, so if the lights now look late, use Tap sync instead.`);
   return { heard, delays, lightDelay: state.lightDelay };
 }
 function paint() {
@@ -809,6 +859,7 @@ bind('click', 'click', renderBeats);
 const showDelay = () => { $('delayVal').textContent = state.lightDelay ? state.lightDelay + ' ms' : 'auto'; };
 bind('lightDelay', 'lightDelay', showDelay); showDelay();
 $('syncBtn').onclick = () => autoSync();
+$('tapBtn').onpointerdown = e => tapSync(e);
 bind('countIn', 'countIn');
 bind('loop', 'loop');
 bind('inKey', 'inKey');

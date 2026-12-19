@@ -1,4 +1,4 @@
-const CACHE = 'accompanist-v11';
+const CACHE = 'accompanist-v12';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'songs.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'samples/drums/kick.mp3', 'samples/drums/snare.mp3', 'samples/drums/hihat.mp3',
   ...[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84].map(m => `samples/piano/${m}.mp3`),
   ...[48,51,54,57,60,63,66,69,72,75,78,81,84].map(m => `samples/pad/${m}.mp3`),

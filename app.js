@@ -411,7 +411,7 @@ async function start(clickOnly = false) {
   starting = true; $('play').textContent = 'Loading sounds…';
   try { await loadSamples(); }
   catch { starting = false; $('play').textContent = 'Could not load sounds — tap to retry'; return; }
-  starting = false; newSession(); only = clickOnly;
+  starting = false; newSession(); only = clickOnly; following = true;
   playing = true; barIdx = Math.min(startBar, state.bars.length - 1); startBar = 0; jumpTo = null; step = 0; uiQueue = []; endAt = 0;
   nextTime = ctx.currentTime + .08;
   if (state.countIn) {
@@ -570,7 +570,7 @@ function renderSections() {
     const b = document.createElement('button');
     b.className = 'sec'; b.textContent = sec.label; b.dataset.start = sec.start;
     b.onclick = () => {
-      lastTouch = 0;                              // a section tap should let the chart follow again at once
+      lastTouch = 0; following = true;            // a section tap should let the chart follow again at once
       if (playing) jumpTo = sec.start;            // playing: switch at the end of the current bar
       else {                                      // stopped: Play will start from here
         startBar = sec.start;
@@ -598,11 +598,21 @@ function highlight(i) {
   nowBar = i; markSections();
   document.querySelectorAll('.bar.now').forEach(el => el.classList.remove('now'));
   const el = document.querySelector(`.bar[data-i="${i}"]`);
-  if (el) { el.classList.add('now'); if (!busy()) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  if (!el) return;
+  el.classList.add('now');
+  // Follow the chart only while the user is with it. Once they scroll away (to the Mix sliders, say) leave the
+  // page alone until they come back to the current bar, tap a section, or start playing again.
+  const r = el.getBoundingClientRect(), onScreen = r.bottom > 80 && r.top < innerHeight - 180;
+  if (onScreen) following = true;
+  if (following && !busy()) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
+let following = true, touching = false;
+addEventListener('touchstart', () => { touching = true; }, { passive: true });
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { touching = e.touches.length > 0; }, { passive: true });
+for (const ev of ['touchmove', 'wheel']) addEventListener(ev, () => { following = false; }, { passive: true });
 // True while the user is editing or has just touched the screen: never move the page under them then.
 let lastTouch = 0;
-const busy = () => !$('sheet').hidden || !$('textSheet').hidden || Date.now() - lastTouch < 2500 ||
+const busy = () => touching || !$('sheet').hidden || !$('textSheet').hidden || Date.now() - lastTouch < 2500 ||
   ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
 for (const ev of ['touchstart', 'touchmove', 'wheel', 'mousedown']) addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true });
 

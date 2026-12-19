@@ -469,10 +469,11 @@ function schedule() {
 // The moment in the music that is coming out of the speaker right now. Sound leaves the phone later than it
 // is scheduled (more so over Bluetooth), so the lights and chart are timed to this, plus a manual trim.
 function heardTime() {
+  if (state.lightDelay > 0) return ctx.currentTime - state.lightDelay / 1000;   // measured or set by hand: use it as is
   const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
   const t = ts && ts.contextTime > 0 ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000
     : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
-  return Math.min(t, ctx.currentTime) - state.lightDelay / 1000;
+  return Math.min(t, ctx.currentTime);                                           // otherwise the phone's own estimate
 }
 // Auto sync: play test clicks, hear them on the microphone, and set Light delay from the measured gap.
 // Every click has its own pitch and is only accepted if that pitch is what arrives, so an echo, a late click
@@ -552,10 +553,9 @@ async function runSync(loopDelay, say) {
   const heard = delays[delays.length >> 1];
   // The measurement includes the microphone's own delay (roughly 30 ms on a phone); the rest is the speaker's.
   const out = Math.max(0, heard - (loopDelay != null ? 0 : .03));
-  const known = ctx.currentTime - (heardTime() + state.lightDelay / 1000);
-  state.lightDelay = Math.max(0, Math.min(600, Math.round((out - known) * 100) * 10));
+  state.lightDelay = Math.max(10, Math.min(600, Math.round(out * 100) * 10));
   $('lightDelay').value = state.lightDelay; showDelay(); save();
-  say(`Heard ${delays.length} of ${SYNC_FREQS.length} clicks. Sound arrives ${Math.round(out * 1000)} ms late; Light delay set to ${state.lightDelay} ms.`);
+  say(`Heard ${delays.length} of ${SYNC_FREQS.length} clicks. Sound arrives about ${state.lightDelay} ms late, so Light delay is set to ${state.lightDelay} ms.`);
   return { heard, delays, lightDelay: state.lightDelay };
 }
 function paint() {
@@ -806,7 +806,7 @@ bind('padVol', 'padVol', applyMix);
 bind('drumsOn', 'drumsOn', applyMix);
 bind('drumsVol', 'drumsVol', applyMix);
 bind('click', 'click', renderBeats);
-const showDelay = () => { $('delayVal').textContent = state.lightDelay + ' ms'; };
+const showDelay = () => { $('delayVal').textContent = state.lightDelay ? state.lightDelay + ' ms' : 'auto'; };
 bind('lightDelay', 'lightDelay', showDelay); showDelay();
 $('syncBtn').onclick = () => autoSync();
 bind('countIn', 'countIn');

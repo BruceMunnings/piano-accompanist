@@ -86,7 +86,7 @@ main{padding-bottom:200px}
 .guide span.on.one{background:#ffefc2;color:#2a1c00;border-color:#ffefc2;box-shadow:0 0 28px #ffefc2}
 .guide span.on.cin{background:#6fd08c;color:#04210e;border-color:#6fd08c;box-shadow:0 0 22px #6fd08c}
 .pulse{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;box-shadow:inset 0 0 0 10px var(--accent),inset 0 0 60px 10px var(--accent)}
-.pulse.one{box-shadow:inset 0 0 0 22px #ffefc2,inset 0 0 110px 30px #ffefc2}
+.pulse.one{box-shadow:inset 0 0 0 16px #ffefc2,inset 0 0 70px 14px #ffefc2}
 .pulse.cin{box-shadow:inset 0 0 0 16px #6fd08c,inset 0 0 90px 20px #6fd08c}
 .pulse.go{animation:pulse .28s ease-out}
 @keyframes pulse{from{opacity:1}to{opacity:0}}

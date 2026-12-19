@@ -96,3 +96,4 @@ main{padding-bottom:200px}
 @keyframes pop{from{transform:scale(1.25);opacity:.6}to{transform:scale(1);opacity:1}}
 main{padding-bottom:150px}
 button:disabled{opacity:.5}
+.hint.status{color:var(--accent2);font-size:15px;font-weight:600}

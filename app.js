@@ -384,6 +384,7 @@ async function startFollow(testNode) {
     $('heard').textContent = '…';
   } catch (e) {
     $('heard').textContent = e.name === 'NotAllowedError' ? 'Mic blocked' : 'No mic';
+    $('followMsg').textContent = micProblem(e); $('followMsg').classList.add('status');
   }
   updateFollow();
 }
@@ -477,10 +478,24 @@ function heardTime() {
 // Every click has its own pitch and is only accepted if that pitch is what arrives, so an echo, a late click
 // or another sound in the room cannot be mistaken for it.
 const SYNC_FREQS = [1300, 1900, 2500, 3100, 3700], SYNC_GAP = .8, SYNC_BUF = 256;
+const SYNC_LABEL = '🎤 Auto sync lights to sound';
+function micProblem(e) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'This browser cannot use the microphone here.';
+  if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError'))
+    return 'Microphone is blocked. Allow it in Android Settings → Apps → Chrome → Permissions → Microphone, and in Chrome → Settings → Site settings → Microphone for this site, then try again.';
+  if (e && e.name === 'NotFoundError') return 'No microphone was found on this device.';
+  if (e && e.name === 'NotReadableError') return 'The microphone is in use by another app. Close it and try again.';
+  return 'Microphone problem: ' + (e && (e.message || e.name) || 'unknown');
+}
 async function autoSync(loopDelay) {
+  const say = (t, btn) => { $('syncMsg').textContent = t; $('syncMsg').classList.add('status'); $('syncBtn').textContent = btn || SYNC_LABEL; };
+  try { return await runSync(loopDelay, say); }
+  catch (e) { $('syncBtn').disabled = false; say('Auto sync failed: ' + (e && (e.message || e.name) || 'unknown error')); return null; }
+}
+async function runSync(loopDelay, say) {
   if (playing) stop(); stopFollow();
-  initAudio(); await ctx.resume();
-  const say = t => { $('syncMsg').textContent = t; };
+  initAudio(); ctx.resume();
+  say('Waiting for the microphone. If Android asks, tap Allow.', 'Waiting for microphone…');
   let stream = null, src;
   const bus = ctx.createGain(); bus.connect(master);
   try {
@@ -489,8 +504,8 @@ async function autoSync(loopDelay) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       src = ctx.createMediaStreamSource(stream);
     }
-  } catch { say('Microphone not available'); return null; }
-  say('Listening… keep the room quiet');
+  } catch (e) { say(micProblem(e)); return null; }
+  say('Playing 5 test clicks and listening. Keep the room quiet.', 'Listening…');
   $('syncBtn').disabled = true;
   const proc = ctx.createScriptProcessor(SYNC_BUF, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
   const blocks = [];
@@ -532,7 +547,7 @@ async function autoSync(loopDelay) {
   });
   delays.sort((a, b) => a - b);
   if (delays.length < 3 || delays[delays.length - 1] - delays[0] > .06) {
-    say('Could not hear the clicks clearly. Turn the volume up, keep it quiet, and try again.'); return null;
+    say(`Only heard ${delays.length} of ${SYNC_FREQS.length} clicks clearly. If you could not hear them yourself, turn the media volume up. Then try again in a quiet room.`); return null;
   }
   const heard = delays[delays.length >> 1];
   // The measurement includes the microphone's own delay (roughly 30 ms on a phone); the rest is the speaker's.

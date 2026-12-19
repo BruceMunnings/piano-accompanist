@@ -28,7 +28,7 @@ const METERS = {
 const state = Object.assign({
   title: '', key: 0, beats: 4, style: 'ballad', tempo: 90, bars: null,
   pianoVol: 80, stringsVol: 55, stringsOn: true, stringsHigh: false,
-  click: true, drumsOn: true, drumsVol: 50, padOn: true, padVol: 45, countIn: true, loop: true, inKey: true, echo: true,
+  lightDelay: 0, click: true, drumsOn: true, drumsVol: 50, padOn: true, padVol: 45, countIn: true, loop: true, inKey: true, echo: true,
 }, load('accompanist2', {}));
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }
 function save() { try { localStorage.setItem('accompanist2', JSON.stringify(state)); } catch {} }
@@ -171,7 +171,7 @@ const LOOP_A = 1.0, LOOP_B = 2.7, LOOP_X = 0.5;   // sustained part of a strings
 
 function initAudio() {
   if (ctx) return;
-  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'balanced' });
   master = ctx.createGain(); master.gain.value = .9;
   const limiter = ctx.createDynamicsCompressor();   // only catches peaks
   limiter.threshold.value = -4; limiter.knee.value = 4; limiter.ratio.value = 12; limiter.attack.value = .003; limiter.release.value = .15;
@@ -465,9 +465,18 @@ function schedule() {
   }
 }
 
+// The moment in the music that is coming out of the speaker right now. Sound leaves the phone later than it
+// is scheduled (more so over Bluetooth), so the lights and chart are timed to this, plus a manual trim.
+function heardTime() {
+  const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+  const t = ts && ts.contextTime > 0 ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000
+    : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+  return Math.min(t, ctx.currentTime) - state.lightDelay / 1000;
+}
 function paint() {
   if (!playing) return;
-  while (uiQueue.length && uiQueue[0].t <= ctx.currentTime) {
+  const now = heardTime();
+  while (uiQueue.length && uiQueue[0].t <= now) {
     const c = uiQueue.shift();
     if (c.beat != null) flash(c.beat, c.count); else highlight(c.bar);
   }
@@ -702,6 +711,8 @@ bind('padVol', 'padVol', applyMix);
 bind('drumsOn', 'drumsOn', applyMix);
 bind('drumsVol', 'drumsVol', applyMix);
 bind('click', 'click', renderBeats);
+const showDelay = () => { $('delayVal').textContent = state.lightDelay + ' ms'; };
+bind('lightDelay', 'lightDelay', showDelay); showDelay();
 bind('countIn', 'countIn');
 bind('loop', 'loop');
 bind('inKey', 'inKey');
